@@ -1,0 +1,496 @@
+Begin Data Section
+0 0     # PC
+1 900   # SP (grows down)
+2 0     # syscall result
+3 0     # instruction count
+
+21 1    # kernel mode flag 1 : kernel mode, 0 : user mode
+22 0    # CURRENT_THREAD_ID
+23 0    # IS_SYSCALL_EXECUTED
+24 0    # Thread 0 (OS) ID
+25 0    # Thread 0 PC
+26 900  # Thread 0 SP
+27 1    # Thread 0 STATE (3 = Running)
+28 0    # Thread 0 start time
+29 0    # Thread 0 instr count
+
+# Thread 1 Entry (ID = 1)
+30 1     # Thread 1 ID
+31 1000  # Thread 1 PC
+32 1900  # Thread 1 SP
+33 1     # Thread 1 STATE (1 = Ready)
+34 0     # Start time
+35 0     # Instruction count
+
+# Thread 2 Entry (ID = 2)
+36 2     # Thread 2 ID
+37 2000  # Thread 2 PC
+38 2900  # Thread 2 SP
+39 1     # Thread 2 STATE (1 = Ready)
+40 0     # Start time
+41 0     # Instruction count
+
+# Thread 3
+42 3
+43 3000
+44 3900
+45 1
+46 0
+47 0
+
+# Thread 4
+48 4
+49 4000
+50 4900
+51 1
+52 0
+53 0
+
+# Thread 5
+54 5
+55 5000
+56 5900
+57 1
+58 0
+59 0
+
+# Thread 6
+60 6
+61 6000
+62 6900
+63 1
+64 0
+65 0
+
+# Thread 7
+66 7
+67 7000
+68 7900
+69 1
+70 0
+71 0
+
+# Thread 8
+72 8
+73 8000
+74 8900
+75 1
+76 0
+77 0
+
+# Thread 9
+78 9
+79 9000
+80 9900
+81 1
+82 0
+83 0
+
+# Thread 10
+84 10
+85 10000
+86 10900
+87 1
+88 0
+89 0
+
+300 0    # context switch jmp location
+996 0    # context switch happened = 1
+997 0   # printing thread id 
+998 0   # Print request flag (CPU monitors this)
+999 0   # Value to print (CPU reads this)
+
+# Thread 1 Data (Sorting) - AVOID 0-20!
+1021 0     # temp variable
+1022 0     # temp variable  
+1023 0     # temp variable
+1024 0     # temp variable
+1025 0     # temp variable
+1030 5     # N = 5 numbers to sort
+1031 64    # Element 1
+1032 34    # Element 2  
+1033 25    # Element 3
+1034 12    # Element 4
+1035 22    # Element 5
+1036 0     # temp for swapping
+1037 0     # i counter
+1038 0     # j counter
+1039 0     # array base
+
+# Thread 2 Data (Search) - AVOID 0-20!
+2021 0     # temp variable
+2022 0     # temp variable
+2023 0     # temp variable
+2024 0     # temp variable
+2030 6     # N = 6 numbers
+2031 15    # Search key
+2032 10    # Element 1
+2033 25    # Element 2
+2034 15    # Element 3 (found here!)
+2035 30    # Element 4
+2036 15    # Element 5
+2037 40    # Element 6
+2038 0     # i counter
+2039 2032  # array base
+2040 -1    # result
+2990 0     # Print value storage
+2991 0     # Print pending flag
+
+End Data Section
+
+Begin Instruction Section
+0 CPY 26 1
+1 CALL 300  # save registers
+2 CALL 200   # scheduler
+3 HLT
+
+# ------------------------------
+# Unblock Blocked Threads
+50 SET 11 205     # set the number of threads
+51 JIF 205 79     # while(mem[205](thread_number + 1) > 0)
+52 CPY 205 206    # SAVE THE NUMBER OF THREAD mem[206] = mem[205](thread_number + 1)
+53 ADD 206 -1     # SUBSTRACT 1 SO THAT THE THREAD ID IS CORRECT mem[206] -= 1 (thread_number)
+54 PUSH 206
+55 SET 6 207
+56 PUSH 207
+57 CALL 400       # MULT(207(6), 206(thread_number))
+58 POP 208        # 6 * THREAD_ID (6 IS THE NUM OF THREAD TABLE ENTRY)
+59 ADD 208 27     # GO TO THE THREAD STATE ENTRY mem[208] += 27 (6 * THREAD_ID + 27)
+60 CPYI 208 210   # mem[210] = mem[mem[208]] copy the threads state [0,1,2,3]
+61 ADD 210 -2     # check if its blocked (state == 2) mem[210] -= 2
+62 JIF 210 65     # if mem[210] <= 0 go to 65 --> if its 2 2-2 = 0 else go to 51 
+63 ADD 205 -1
+64 SET 51 0
+
+65 ADD 210 1      # mem[210] += 1
+66 JIF 210 63     # if its 2 mem[210] > 0 if its less than 2 go back to the loop
+67 ADD 208 2        # THREAD TABLE NUM OF INSTRUCTIONS
+68 CPYI 208 209
+69 SUBI 3 209     # SUBTRACT FROM THE CURRENT NUM OF INSTRUCTIONS mem[210] = mem[3] - mem[210]
+70 ADD 209 -99    # CHECK IF 100 INSTRUCTION EXECUTED SO FAR
+71 JIF 209 78     # if its not 100 jump to other thread
+72 ADD 208 -2      # set the thread state to 1 = ready
+73 SET 1 210
+74 SET 210 211
+75 CPYI2 211 208
+76 CPY 206 997
+77 SET 1 998
+78 SET 63 0
+79 RET
+
+# ------------------------------
+# Main Scheduler Loop (in my way)
+200 CPY 22 305
+201 CALL 590    # mem[305] = current_thread_id
+202 CALL 50       # call unblock blocked threads
+203 ADD 305 1     # NEXT THREAD ID mem[305] += 1
+204 CPY 305 5     # mem[5] = mem[305](next_thread_id)
+205 ADD 5 -10      # mem[5] -= 9 (next_thread_id - 9)
+206 JIF 5 208     # IF THREAD ID > 9 MAKE IT 1
+207 SET 1 305
+ 
+208 SET 6 5       # mem[5] = 6
+209 PUSH 305
+210 PUSH 5
+211 CALL 400      # THREAD ID * 6
+212 POP 306         # mem[6] = thread_id * 6
+213 ADD 306 27      # mem[6] = THREAD ID * 6 + 27 = BASE ADDRESS of THREAD STATE
+214 CPYI 306 7      # mem[7] = mem[mem[6]] copies the threads state to 7
+215 ADD 7 -1      # mem[7] -= 1
+216 JIF 7 218     # if THREAD STATE == 1 mem[7] - 1 <= 0 
+217 SET 201 0
+
+218 ADD 7 1       # mem[7] += 1
+219 JIF 7 217     # if THREAD STATE == 1 mem[7] + 1 > 0 else skip it go to CALL 50
+220 ADD 306 -2      # mem[6] -= 2 thread_tables PC
+221 CPYI 306 300    # mem[300] = mem[mem[6]](thread_table PC)
+222 ADD 306 2
+223 SET 3 13      # mem[13] = 3
+224 SET 13 14     # mem[14] = 13
+225 CPYI2 14 306    # mem[mem[6]] = mem[13](3) make thread_state 3 i.e. running
+226 SET 1000 8    # mem[8] = 1000
+227 PUSH 8        
+228 PUSH 305
+229 CALL 400      # MULT(305, 8) thread_id * 1000
+230 POP 304       # SCHEDULED THREADS MEMORY mem[304] = thread_id * 1000
+231 CPY 1 26      # mem[26] = mem[1] copy the OS SP to thread_table
+
+232 SET 20 301    # mem[301] = 20
+233 JIF 301 245   # while( mem[301] > 0 )
+234 CPY 301 302   # mem[302] = mem[301]
+235 ADD 302 -3    # mem[302] -= 3 check if its 3 -> dont copy 3
+236 JIF 302 241   # if mem[302] >= 0 -> jump the copy section
+237 CPY 301 303   # mem[303] = mem[301]
+238 ADDI 303 304  # mem[303] += mem[304] i.e. counter + thread_id * 1000
+239 CPYI2 303 301 # mem[mem[301]] = mem[mem[303]] copy the registers of the thread from data segment back to regs
+240 SET 243 0     # jump the 3 check part
+241 ADD 302 1     # mem[302] += 1
+242 JIF 302 237   # if its 3 mem[302] > 0 else jump back to copy
+243 ADD 301 -1
+244 SET 233 0     # loop
+245 ADD 306 -1
+246 CPYI 306 1
+247 CPY 305 22    # SET CURRENT THREAD ID
+#248 SET 1 996
+248 USER 300      # EXECUTE THE THREAD
+  
+
+# ------------------------------
+# Save the registers
+300 JIF 22 314        # if current_thread_id == 0 skip this function
+301 CPY 22 305        # MAYBE SAVE IT IN THE STACK CURRENT_THREAD_ID mem[305] = current_thread_id
+302 SET 1000 306      # mem[306] = 1000
+303 PUSH 306
+304 PUSH 305
+305 CALL 400          # MULT(305, 306)
+306 POP 307           # BASE = 1000 * CURRENT_THREAD_ID
+307 SET 20 308        # COUNTER = 20
+
+308 JIF 308 314       # while(308(counter) <= 0)
+309 CPY 307 309
+310 ADDI 309 308      # BASE += COUNTER
+311 CPYI2 308 309     # mem[base + counter] = mem[counter]
+312 ADD 308 -1        # 308--
+313 SET 308 0
+
+314 RET
+
+# ------------------------------
+# Multiplication function
+400 POP 204
+401 POP 200
+402 POP 201
+403 CPY 200 202
+404 SET 0 203
+405 JIF 202 409       # If counter <= 0, jump to RET
+406 ADDI 203 201      # result += A
+407 ADD 202 -1        # counter--
+408 SET 405 0         # jump to loop condition
+409 PUSH 203
+410 PUSH 204
+411 RET               # return to caller
+
+
+# ------------------------------
+# SYSCALL DISPATCHER
+# Must be called by CPU when SYSCALL instruction is encountered
+# CPU will ensure kernel mode and PC is set here
+500 CPY 26 1
+501 SET 3 27
+502 CALL 300  
+503 CPY 2 104     # syscall ID → temp
+504 CPY 104 100
+505  SET 1 101     # PRN
+506  SET 2 102     # YIELD
+507  SET 3 103     # HLT
+
+508  SUBI 103 100  # HLT - syscall_id
+509  JIF 100 540   # HLT
+
+510 CPY 104 100
+511  SUBI 102 100  # YIELD - syscall_id
+512  JIF 100 560   # YIELD
+
+513 CPY 104 100
+514  SUBI 101 100  # PRN - syscall_id
+515  JIF 100 520   # If 101 - syscall_id <= 0, it's PRN
+
+# Fallback case: unknown syscall
+516  SET 0 999     # Go to halt (undefined syscall)
+517  RET
+
+# ------------------------------
+# SYSCALL PRN
+# [SYSCALL PRN addr] will have put the address to print into memory[201]
+#520  CPY 401 250
+520  CPYI 401 402     # Get actual value: mem[251] = mem[mem[250]]
+# Here we need to actually print - in a real OS this would be complex
+# For simulation, we'll set a special memory location that CPU monitors
+
+# Block thread for 100 instructions (simulate I/O delay)
+
+521  CPY 22 252       # Current thread ID
+522  SET 6 253        # Multiply by 6
+523  PUSH 252
+524  PUSH 253  
+525  CALL 400         # Get thread table offset
+526  POP 254          # thread_id * 6
+527  ADD 254 27       # Get thread state address
+528  SET 2 255        # State = 2 (blocked)
+529  SET 255 256
+530  CPYI2 256 254    # Set thread to blocked
+
+531  CPY 402 999      # Store value at special location 999 for CPU to print
+##533  SET 1 998        # Set flag at 998 to indicate "print request"
+532  SET 1 23
+533  CALL 200
+534  RET
+
+# ------------------------------  
+# SYSCALL YIELD Implementation
+560  CPY 22 252       # Current thread ID
+561  SET 6 253        # Multiply by 6
+562  PUSH 252
+563  PUSH 253  
+564  CALL 400         # Get thread table offset
+565  POP 254          # thread_id * 6
+566  ADD 254 27       # Get thread state address
+567  SET 1 255        # State = 1 (ready)
+568  SET 255 256
+569  CPYI2 256 254    # Set thread to ready because it wont be blocked for 100 instructions
+570  SET 1 23
+571  CALL 200         # Simply call scheduler
+572  RET
+
+# ------------------------------
+# SYSCALL HLT
+540  CPY 22 252       # Current thread ID
+541  SET 6 253        
+542  PUSH 252
+543  PUSH 253
+544  CALL 400         # Get thread table offset
+545  POP 254          # thread_id * 6
+546  ADD 254 27       # Get thread state address
+547  SET 0 255        # State = 0 (terminated)
+548  SET 255 256
+549  CPYI2 256 254    # Set thread to terminated
+550  SET 1 23
+551  CALL 200         # Call scheduler
+552  RET
+
+
+# ------------------------------
+# Check if all user threads are inactive (state = 0) - FIXED
+590 SET 1 591            # Start with thread 1 (skip OS thread 0)
+591 SET 10 592           # Check 10 threads (1-10)
+
+# Main loop to check each thread
+592 CPY 592 593          # Copy counter before JIF check
+593 JIF 593 610          # If counter <= 0, all threads checked - they're all inactive!
+
+# Calculate thread table offset for current thread
+594 SET 6 594            # Multiply by 6 for thread table
+595 PUSH 591             # Current thread ID
+596 PUSH 594
+597 CALL 400             # Get thread table offset (thread_id * 6)
+598 POP 595              # thread_id * 6
+599 ADD 595 27           # Get thread state address (base + 27)
+600 CPYI 595 596         # Get thread state value
+
+# Check if this thread is active (state > 0)
+601 CPY 596 597          # Copy state before JIF check
+602 JIF 597 605          # If state <= 0 (inactive), check next thread
+603 RET                  # Found active thread! Return to scheduler
+
+# This thread is inactive, check next thread
+605 ADD 591 1            # Next thread ID
+606 ADD 592 -1           # Decrement counter
+607 SET 592 0            # Continue loop (jump back to line 592)
+
+# All threads are inactive - halt the CPU
+610 HLT                  # Halt the entire CPU
+
+# THREAD 1: BUBBLE SORT - Fixed jump addresses
+1000 SYSCALL PRN 1030    # Print N
+1001 SET 1031 1039       # array base = 1031
+1002 SET 0 1037          # i = 0
+1003 CPY 1030 1021       # temp = N
+1004 CPY 1037 1022       # temp = N - 1 bence buna gerek yok
+1005 SUBI 1021 1022      # temp = i - (N-1)
+1006 JIF 1022 1033       # if i >= N-1, exit to print results
+1007 SET 0 1038          # j = 0
+1008 CPY 1030 1022       # temp = N
+1009 CPY 1037 1026
+1010 SUBI 1022 1026      # temp = N - i
+1011 ADD 1026 -1         # temp = N - i - 1
+1012 CPY 1038 1027
+1013 SUBI 1026 1027      # temp = j - (N-i-1)
+1014 JIF 1027 1031       # if j >= N-i-1, exit inner loop
+1015 CPY 1039 1023       # base address
+1016 ADDI 1023 1038      # arr[j] address
+1017 CPYI 1023 1024      # arr[j] value
+1018 ADD 1023 1          # arr[j+1] address
+#1018 SET 67 1023
+1019 CPYI 1023 1025      # arr[j+1] value
+1020 SUBI 1024 1025      # arr[j] - arr[j+1]
+1021 JIF 1025 1029       # if arr[j] <= arr[j+1], no swap needed
+1022 CPY 1039 1023       # base address
+1023 ADDI 1023 1038       # arr[j] address
+1024 CPY 1023 1025
+1025 ADD 1025 1
+1026 CPYI2 1025 1023     # arr[j] = arr[j+1]
+1027 SET 1024 1028
+1028 CPYI2 1028 1025     # arr[j+1] = original arr[j]
+1029 ADD 1038 1          # j++ 
+1030 SET 1008 0          # continue inner loop
+1031 ADD 1037 1          # i++ 
+1032 SET 1003 0          # continue outer loop
+1033 SYSCALL PRN 1031    # Print sorted element 1
+1034 SYSCALL PRN 1032    # Print sorted element 2
+1035 SYSCALL PRN 1033    # Print sorted element 3
+1036 SYSCALL PRN 1034    # Print sorted element 4
+1037 SYSCALL PRN 1035    # Print sorted element 5
+1038 SYSCALL YIELD       # Yield to other threads
+1039 SYSCALL HLT         # End thread
+
+# THREAD 2: LINEAR SEARCH - Corrected
+2000 SYSCALL PRN 2030    # Print N
+2001 SYSCALL PRN 2031    # Print search key
+2002 SET 0 2038          # i = 0
+2003 SET 2032 2039       # array base = 2032
+2004 CPY 2038 2021       # temp = i (copy i before SUBI)
+2005 SUBI 2030 2021      # temp = N - i
+2006 JIF 2021 2015       # if N - i <= 0, not found
+2007 CPY 2039 2022       # base address
+2008 ADDI 2022 2038      # arr[i] address
+2009 CPYI 2022 2023      # arr[i] value
+2010 CPY 2031 2024       # key value
+2011 SUBI 2024 2023      # key - arr[i]
+2012 JIF 2023 2017       # if key - arr[i] <= 0, check if equal
+2013 ADD 2038 1          # i++
+2014 SET 2004 0          # continue loop
+2015 SET -1 2040         # result = -1 (not found)
+2016 SET 2020 0          # jump to print result
+2017 CPYI 2022 2025       # arr[i] value
+2018 CPY 2031 2024
+2019 SUBI 2025 2024      # key - arr[i] (reverse check)
+2020 JIF 2024 2023       # if arr[i] - key <= 0, found!
+2021 ADD 2038 1          # i++ (different value, continue)
+2022 SET 2004 0          # continue loop
+2023 CPY 2038 2040       # result = i (position found)
+2024 SYSCALL PRN 2040    # Print position found
+2025 SYSCALL YIELD       # Yield to other threads
+2026 SYSCALL HLT         # End thread
+
+3000 SET 10 3050          # i = 10   
+3001 SET 0 3051           # sum = 0 
+3002 ADDI 3051 3050       # sum = sum + i  
+3003 ADD 3050 -1          # i = i – 1 
+3004 JIF 3050 3008        # Go to 7 if i <= 0
+3005 CALL 3020 
+3006 SYSCALL PRN 3051     # print the sum so far, since this program does not have OS 
+# This will be ignored 
+3007 SET 3002 0            # Go to 2 – remember address 0 is the program counter    
+3008 SYSCALL HLT           # end of program, the result is in memory address 51 (sum)
+
+3020 SET 1 3004
+3021 SYSCALL YIELD
+3022 RET
+
+4000 SYSCALL HLT
+
+5000 SYSCALL HLT
+
+6000 SYSCALL HLT
+
+7000 SYSCALL HLT
+
+8000 SYSCALL HLT
+
+9000 SYSCALL HLT
+
+10000 SYSCALL HLT
+
+End Instruction Section
+
+
